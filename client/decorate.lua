@@ -1,511 +1,218 @@
-ObjectList = {}
-local DecoMode = false
-local MainCamera = nil
-local curPos
-local speeds = 0.01
-local rotationSpeed = 0.1
-local cursorEnabled = false
-local SelectedObj = nil
-local SelObjHash = {}
-local SelObjPos = {}
-local SelObjRot = {}
-local SelObjId = 0
-local isEdit = false
-local rotateActive = false
-local peanut = false
-local previewObj = nil
+-- Furniture: shows the house's objects and lets owners / key holders place, move and remove them.
+-- The client only previews; buying, positions (inside the house) and the model list are checked on the server.
 
-local function openDecorateUI()
-	SetNuiFocus(true, true)
-	cursorEnabled = true
-	SendNUIMessage({
-		type = 'openObjects',
-		furniture = Config.Furniture,
-	})
-	SetCursorLocation(0.5, 0.5)
+Decor = {}
+
+local spawned = {}       -- [objectId] = entity
+local list = {}          -- the server's decoration list for the current house
+local allowed = {}       -- model -> { category, index, price, label }
+for category, data in pairs(Config.Furniture) do
+    for index, item in ipairs(data.items) do allowed[item.object] = { category = category, index = index, price = item.price, label = item.label } end
 end
 
-local function closeDecorateUI()
-	SetNuiFocus(false, false)
-	cursorEnabled = false
-	SendNUIMessage({
-		type = 'closeUI',
-	})
+local decorating = false
+local placing = nil      -- { entity, new = { category, index } | nil, objectId = n | nil }
+local cursor = false
+
+function Decor.Clear()
+    for id, ent in pairs(spawned) do
+        if DoesEntityExist(ent) then DeleteObject(ent) end
+        spawned[id] = nil
+    end
 end
 
-local function EnableEditMode()
-	local pos = GetEntityCoords(PlayerPedId(), true)
-	curPos = { x = pos.x, y = pos.y, z = pos.z }
-	DecoMode = true
-	exports['qb-target']:AllowTargeting(false)
-	LocalPlayer.state:set('inv_busy', true, true)
-	TriggerEvent('qb-anticheat:client:ToggleDecorate', true)
+function Decor.Render(decorations)
+    Decor.Clear()
+    list = decorations or {}
+    for _, d in ipairs(list) do
+        if allowed[d.hashname] then
+            local model = Util.LoadModel(d.hashname)
+            if model then
+                local obj = CreateObject(model, d.x, d.y, d.z, false, false, false)
+                SetEntityCoordsNoOffset(obj, d.x, d.y, d.z, false, false, false)
+                SetEntityRotation(obj, d.rotx or 0.0, d.roty or 0.0, d.rotz or 0.0, 2, true)
+                FreezeEntityPosition(obj, true)
+                SetModelAsNoLongerNeeded(model)
+                spawned[d.objectId] = obj
+            end
+        end
+    end
+    if decorating then Decor.SendPlaced() end
 end
 
-local function SaveDecorations()
-	if ClosestHouse then
-		if SelectedObj then
-			if SelObjId ~= 0 then
-				ObjectList[SelObjId] = { hashname = SelObjHash, x = SelObjPos.x, y = SelObjPos.y, z = SelObjPos.z, rotx = SelObjRot.x, roty = SelObjRot.y, rotz = SelObjRot.z, object = SelectedObj, objectId = SelObjId }
-			else
-				if ObjectList then
-					ObjectList[#ObjectList + 1] = { hashname = SelObjHash, x = SelObjPos.x, y = SelObjPos.y, z = SelObjPos.z, rotx = SelObjRot.x, roty = SelObjRot.y, rotz = SelObjRot.z, object = SelectedObj, objectId = #ObjectList + 1 }
-				else
-					ObjectList[1] = { hashname = SelObjHash, x = SelObjPos.x, y = SelObjPos.y, z = SelObjPos.z, rotx = SelObjRot.x, roty = SelObjRot.y, rotz = SelObjRot.z, object = SelectedObj, objectId = 1 }
-				end
-			end
-
-			for _, v in pairs(ObjectList) do
-				DeleteObject(v.object)
-			end
-		end
-		TriggerServerEvent('qb-houses:server:savedecorations', ClosestHouse, ObjectList)
-	end
+function Decor.SendPlaced()
+    local placed = {}
+    for _, d in ipairs(list) do
+        local info = allowed[d.hashname]
+        placed[#placed + 1] = { id = d.objectId, label = info and info.label or d.hashname }
+    end
+    Util.Ui('decorPlaced', { items = placed })
 end
 
-local function DisableEditMode()
-	SaveDecorations()
-	EnableAllControlActions(0)
-	ObjectList = nil
-	SelectedObj = nil
-	peanut = false
-	DecoMode = false
-	exports['qb-target']:AllowTargeting(true)
-	LocalPlayer.state:set('inv_busy', false, true)
-	TriggerEvent('qb-anticheat:client:ToggleDecorate', false)
+local function setCursor(on)
+    cursor = on
+    SetNuiFocus(on, on)
 end
 
-local function CheckObjMovementInput()
-	local xVect = speeds
-	local yVect = speeds
-	local zVect = speeds
-
-	if IsControlPressed(1, 27) or IsDisabledControlPressed(1, 27) then -- Up Arrow
-		SelObjPos = GetOffsetFromEntityInWorldCoords(SelectedObj, 0, -yVect, 0)
-	end
-
-	if IsControlPressed(1, 173) or IsDisabledControlPressed(1, 173) then -- Down Arrow
-		SelObjPos = GetOffsetFromEntityInWorldCoords(SelectedObj, 0, yVect, 0)
-	end
-
-	if IsControlPressed(1, 174) or IsDisabledControlPressed(1, 174) then -- Left Arrow
-		SelObjPos = GetOffsetFromEntityInWorldCoords(SelectedObj, xVect, 0, 0)
-	end
-
-	if IsControlPressed(1, 175) or IsDisabledControlPressed(1, 175) then -- Right Arrow
-		SelObjPos = GetOffsetFromEntityInWorldCoords(SelectedObj, -xVect, 0, 0)
-	end
-
-	if IsControlPressed(1, 10) or IsDisabledControlPressed(1, 10) then -- Page Up
-		SelObjPos = GetOffsetFromEntityInWorldCoords(SelectedObj, 0, 0, zVect)
-	end
-
-	if IsControlPressed(1, 11) or IsDisabledControlPressed(1, 11) then -- Page Down
-		SelObjPos = GetOffsetFromEntityInWorldCoords(SelectedObj, 0, 0, -zVect)
-	end
-
-	SetEntityCoords(SelectedObj, SelObjPos.x, SelObjPos.y, SelObjPos.z)
+local function aim(ignore)
+    local rot, from = GetGameplayCamRot(2), GetGameplayCamCoord()
+    local rx, rz = math.rad(rot.x), math.rad(rot.z)
+    local dir = vector3(-math.sin(rz) * math.abs(math.cos(rx)), math.cos(rz) * math.abs(math.cos(rx)), math.sin(rx))
+    local to = from + dir * 15.0
+    local ray = StartShapeTestRay(from.x, from.y, from.z, to.x, to.y, to.z, 17, ignore or PlayerPedId(), 0)
+    local _, hit, pos = GetShapeTestResult(ray)
+    return hit == 1 and pos or (GetEntityCoords(PlayerPedId()) + GetEntityForwardVector(PlayerPedId()) * 1.5)
 end
 
-local function CheckObjRotationInput()
-	local xVect = rotationSpeed * 5.5
-	local yVect = rotationSpeed * 5.5
-	local zVect = rotationSpeed * 5.5
-
-	if IsControlPressed(1, 27) or IsDisabledControlPressed(1, 27) then -- Up Arrow
-		SelObjRot.x = SelObjRot.x + xVect
-	end
-
-	if IsControlPressed(1, 173) or IsDisabledControlPressed(1, 173) then -- Down Arrow
-		SelObjRot.x = SelObjRot.x - xVect
-	end
-
-	if IsControlPressed(1, 174) or IsDisabledControlPressed(1, 174) then -- Left Arrow
-		SelObjRot.z = SelObjRot.z + zVect
-	end
-
-	if IsControlPressed(1, 175) or IsDisabledControlPressed(1, 175) then -- Right Arrow
-		SelObjRot.z = SelObjRot.z - zVect
-	end
-
-	if IsControlPressed(1, 10) or IsDisabledControlPressed(1, 10) then -- Page Up
-		SelObjRot.y = SelObjRot.y + yVect
-	end
-
-	if IsControlPressed(1, 11) or IsDisabledControlPressed(1, 11) then -- Page Down
-		SelObjRot.y = SelObjRot.y - yVect
-	end
-
-	SetEntityRotation(SelectedObj, SelObjRot.x, SelObjRot.y, SelObjRot.z)
+local function stopPlacing(keep)
+    if not placing then return end
+    if placing.new and DoesEntityExist(placing.entity) then DeleteObject(placing.entity) end
+    if placing.objectId and not keep then Decor.Render(list) end -- put a moved object back
+    placing = nil
+    exports['vanta-core']:HideText()
 end
 
---local function CheckRotationInput()
---	local rightAxisX = GetDisabledControlNormal(0, 220)
---	local rightAxisY = GetDisabledControlNormal(0, 221)
---	local rotation = GetCamRot(MainCamera, 2)
---	if rightAxisX ~= 0.0 or rightAxisY ~= 0.0 then
---		local new_z = rotation.z + rightAxisX * -1.0 * (2.0) * (4.0 + 0.1)
---		local new_x = math.max(math.min(20.0, rotation.x + rightAxisY * -1.0 * (2.0) * (4.0 + 0.1)), -20.5)
---		SetCamRot(MainCamera, new_x, 0.0, new_z, 2)
---	end
---end
-
-local function getTableLength(T)
-	local count = 0
-	for _ in pairs(T) do
-		count = count + 1
-	end
-	return count
+local function close()
+    stopPlacing(false)
+    decorating = false
+    setCursor(false)
+    Util.Ui('decor', { show = false })
+    LocalPlayer.state:set('inv_busy', false, true)
 end
 
-local function degToRad(degs)
-	return degs * 3.141592653589793 / 180
+local function open()
+    if decorating then return end
+    if not IsInside then return Util.Notify(Lang:t('error.not_in_house'), 'error') end
+    if not Core.Functions.TriggerCallback('vanta-houses:server:CanDecorate') then return Util.Notify(Lang:t('error.no_keys'), 'error') end
+    decorating = true
+    LocalPlayer.state:set('inv_busy', true, true)
+    local categories = {}
+    for key, data in pairs(Config.Furniture) do
+        local items = {}
+        for i, item in ipairs(data.items) do items[i] = { label = item.label, price = item.price } end
+        categories[#categories + 1] = { key = key, label = data.label, items = items }
+    end
+    table.sort(categories, function(a, b) return a.label < b.label end)
+    Util.Ui('decor', { show = true, categories = categories })
+    Decor.SendPlaced()
+    setCursor(true)
 end
 
+RegisterNetEvent('qb-houses:client:decorate', function() CreateThread(open) end)
 
--- Raycast function
-
-local function RayCastGamePlayCamera(distance, ignoreEntity)
-	local cameraRotation = GetGameplayCamRot()
-	local cameraCoord = GetGameplayCamCoord()
-	local direction = vector3(
-		math.sin(degToRad(cameraRotation.z)) * -1.0,
-		math.cos(degToRad(cameraRotation.z)),
-		math.tan(degToRad(cameraRotation.x))
-	)
-	local destination = cameraCoord + direction * distance
-	local rayHandle = StartShapeTestRay(cameraCoord.x, cameraCoord.y, cameraCoord.z, destination.x, destination.y, destination.z, 17, ignoreEntity, 0)
-	local _, hit, endCoords, surfaceNormal, entityHit = GetShapeTestResult(rayHandle)
-	return hit, endCoords, surfaceNormal, entityHit
+local function startPlacing(entity, new, objectId)
+    placing = { entity = entity, new = new, objectId = objectId }
+    FreezeEntityPosition(entity, true)
+    SetEntityCollision(entity, false, false)
+    setCursor(false)
+    exports['vanta-core']:DrawText(Lang:t('info.placing'), 'left')
 end
 
-
-
---local function CheckMovementInput()
---	local rotation = GetCamRot(MainCamera, 2)
---
---	if IsControlJustReleased(0, 21) then -- Left Shift
---		curSpeed = curSpeed + 1
---		if curSpeed > getTableLength(speeds) then
---			curSpeed = 1
---		end
---		QBCore.Functions.Notify(Lang:t('info.speed') .. tostring(speeds[curSpeed]))
---	end
---
---	local xVect = speeds[curSpeed] * math.sin(degToRad(rotation.z)) * -1.0
---	local yVect = speeds[curSpeed] * math.cos(degToRad(rotation.z))
---	local zVect = speeds[curSpeed] * math.tan(degToRad(rotation.x) - degToRad(rotation.y))
---
---	if IsControlPressed(1, 32) or IsDisabledControlPressed(1, 32) then -- W
---		curPos.x = curPos.x + xVect
---		curPos.y = curPos.y + yVect
---		curPos.z = curPos.z + zVect
---	end
---
---	if IsControlPressed(1, 33) or IsDisabledControlPressed(1, 33) then -- S
---		curPos.x = curPos.x - xVect
---		curPos.y = curPos.y - yVect
---		curPos.z = curPos.z - zVect
---	end
---
---	SetCamCoord(MainCamera, curPos.x, curPos.y, curPos.z)
---end
-
--- Events
-
-RegisterNetEvent('qb-houses:client:decorate', function()
-	Wait(500)
-	if IsInside then
-		if HasHouseKey then
-			if not DecoMode then
-				EnableEditMode()
-				openDecorateUI()
-			end
-		else
-			QBCore.Functions.Notify(Lang:t('error.no_keys'), 'error')
-		end
-	else
-		QBCore.Functions.Notify(Lang:t('error.not_in_house'), 'error')
-	end
+RegisterNUICallback('decorPick', function(data, cb)
+    cb('ok')
+    local cat = Config.Furniture[data.category]
+    local item = cat and cat.items[tonumber(data.index) or 0]
+    if not item or not decorating then return end
+    stopPlacing(false)
+    local model = Util.LoadModel(item.object)
+    if not model then return end
+    local pos = aim()
+    local obj = CreateObject(model, pos.x, pos.y, pos.z, false, false, false)
+    SetModelAsNoLongerNeeded(model)
+    startPlacing(obj, { category = data.category, index = tonumber(data.index), label = item.label, price = item.price })
 end)
 
--- NUI Callbacks
-
-RegisterNUICallback('closedecorations', function(_, cb)
-	if previewObj then
-		DeleteObject(previewObj)
-	end
-	DisableEditMode()
-	SetNuiFocus(false, false)
-	cursorEnabled = false
-	cb('ok')
+RegisterNUICallback('decorEdit', function(data, cb)
+    cb('ok')
+    local id = tonumber(data.id)
+    local ent = id and spawned[id]
+    if not ent or not decorating then return end
+    stopPlacing(false)
+    startPlacing(ent, nil, id)
 end)
 
-RegisterNUICallback('deleteSelectedObject', function(_, cb)
-	DeleteObject(SelectedObj)
-	SelectedObj = nil
-	table.remove(ObjectList, SelObjId)
-	Wait(100)
-	SaveDecorations()
-	SelObjId = 0
-	peanut = false
-	cb('ok')
+RegisterNUICallback('decorRemove', function(data, cb)
+    cb('ok')
+    local id = tonumber(data.id)
+    if id then Core.Functions.TriggerCallback('vanta-houses:server:RemoveFurniture', id) end
 end)
 
-RegisterNUICallback('cancelSelectedObject', function(_, cb)
-	DeleteObject(SelectedObj)
-	SelectedObj = nil
-	SelObjId = 0
-	peanut = false
-	cb('ok')
+RegisterNUICallback('decorConfirm', function(data, cb)
+    cb('ok')
+    if not placing or not placing.new then return end
+    if data.yes then
+        local ent = placing.entity
+        local p, r = GetEntityCoords(ent), GetEntityRotation(ent, 2)
+        local ok = Core.Functions.TriggerCallback('vanta-houses:server:PlaceFurniture', placing.new.category, placing.new.index,
+            { x = p.x, y = p.y, z = p.z }, { x = r.x, y = r.y, z = r.z })
+        if ok then Util.Notify(Lang:t('success.placed'), 'success') end
+    end
+    stopPlacing(false)
+    setCursor(true)
 end)
 
-RegisterNUICallback('buySelectedObject', function(data, cb)
-	QBCore.Functions.TriggerCallback('qb-houses:server:buyFurniture', function(isSuccess)
-		if isSuccess then
-			SetNuiFocus(false, false)
-			cursorEnabled = false
-			SaveDecorations()
-			SelectedObj = nil
-			SelObjId = 0
-			peanut = false
-		else
-			DeleteObject(SelectedObj)
-			SelectedObj = nil
-			SelObjId = 0
-			peanut = false
-		end
-		cb('ok')
-	end, data.price)
-end)
+RegisterNUICallback('decorClose', function(_, cb) cb('ok') close() end)
 
-RegisterNUICallback('setupMyObjects', function(_, cb)
-	local Objects = {}
-	for k, v in pairs(ObjectList) do
-		if ObjectList[k] then
-			Objects[#Objects + 1] = {
-				rotx = v.rotx,
-				object = v.object,
-				y = v.y,
-				hashname = v.hashname,
-				x = v.x,
-				rotz = v.rotz,
-				objectId = v.objectId,
-				roty = v.roty,
-				z = v.z,
-			}
-		end
-	end
-	Wait(100)
-
-	cb(Objects)
-end)
-
-RegisterNUICallback('removeObject', function(_, cb)
-	if previewObj then
-		DeleteObject(previewObj)
-	end
-	cb('ok')
-end)
-
-RegisterNUICallback('toggleCursor', function(_, cb)
-	cursorEnabled = not cursorEnabled
-	SetNuiFocus(cursorEnabled, cursorEnabled)
-	cb('ok')
-end)
-
-RegisterNUICallback('selectOwnedObject', function(data, cb)
-	local objectData = data.objectData
-	local ownedObject = GetClosestObjectOfType(objectData.x, objectData.y, objectData.z, 1.5, GetHashKey(objectData.hashname), false, 6, 7)
-	local pos = GetEntityCoords(ownedObject, true)
-	local rot = GetEntityRotation(ownedObject)
-	SelObjRot = { x = rot.x, y = rot.y, z = rot.z }
-	SelObjPos = { x = pos.x, y = pos.y, z = pos.z }
-	SelObjHash = objectData.hashname
-	SelObjId = objectData.objectId
-	SelectedObj = ownedObject
-	FreezeEntityPosition(SelectedObj, true)
-	peanut = true
-	cb('ok')
-end)
-
-RegisterNUICallback('editOwnedObject', function(data, cb)
-	SetNuiFocus(false, false)
-	cursorEnabled = false
-	local objectData = data.objectData
-	local ownedObject = GetClosestObjectOfType(objectData.x, objectData.y, objectData.z, 1.5, GetHashKey(objectData.hashname), false, 6, 7)
-	local pos = GetEntityCoords(ownedObject, true)
-	local rot = GetEntityRotation(ownedObject)
-	SelObjRot = { x = rot.x, y = rot.y, z = rot.z }
-	SelObjPos = { x = pos.x, y = pos.y, z = pos.z }
-	SelObjHash = objectData.hashname
-	SelObjId = objectData.objectId
-	SelectedObj = ownedObject
-	isEdit = true
-	FreezeEntityPosition(SelectedObj, true)
-	peanut = true
-	cb('ok')
-end)
-
-RegisterNUICallback('deselectOwnedObject', function(_, cb)
-	SelectedObj = nil
-	peanut = false
-	cb('ok')
-end)
-
-RegisterNUICallback('ResetSelectedProp', function(_, cb)
-	SelectedObj = nil
-	peanut = false
-	cb('ok')
-end)
-
-RegisterNUICallback('spawnobject', function(data, cb)
-	SetNuiFocus(false, false)
-	cursorEnabled = false
-	if previewObj then
-		DeleteObject(previewObj)
-	end
-	local modelHash = GetHashKey(tostring(data.object))
-	RequestModel(modelHash)
-	while not HasModelLoaded(modelHash) do
-		Wait(1000)
-	end
-	local rotation = 90
-	local hit, castPos, _, _ = RayCastGamePlayCamera(50.0, PlayerPedId())
-	curPos = castPos
-
-	SelectedObj = CreateObject(modelHash, curPos.x, curPos.y, curPos.z, false, false, false)
-	local pos = GetEntityCoords(SelectedObj, true)
-	local rot = GetEntityRotation(SelectedObj)
-	SelObjRot = { x = rot.x, y = rot.y, z = rot.z }
-	SelObjPos = { x = pos.x, y = pos.y, z = pos.z }
-	SelObjHash = data.object
-	PlaceObjectOnGroundProperly(SelectedObj)
-	SetEntityCompletelyDisableCollision(SelectedObj, true, false) -- Prevents crazy physics when collidin with other entitys
-	peanut = true
-	cb('ok')
-end)
-
-RegisterNUICallback('chooseobject', function(data, cb)
-	if previewObj then
-		DeleteObject(previewObj)
-	end
-	local modelHash = GetHashKey(tostring(data.object))
-	RequestModel(modelHash)
-
-	local count = 0
-	while not HasModelLoaded(modelHash) do
-		-- Counter to prevent infinite loading when object does not exist
-		if count > 10 then
-			break
-		end
-		count = count + 1
-		Wait(1000)
-	end
-
-	-- Make buttons selectable again
-	SendNUIMessage({
-		type = 'objectLoaded',
-	})
-
-	local rotation = 90 -- rotation
-	local hit, castPos, _, _ = RayCastGamePlayCamera(50.0, PlayerPedId())
-	curPos = castPos
-	previewObj = CreateObject(modelHash, curPos.x, curPos.y, curPos.z, false, false, false)
-	PlaceObjectOnGroundProperly(previewObj)
-	cb('ok')
-end)
-
--- Threads
+local function save()
+    local ent = placing.entity
+    if placing.new then
+        setCursor(true)
+        Util.Ui('decorBuy', { label = placing.new.label, price = placing.new.price })
+        return
+    end
+    local p, r = GetEntityCoords(ent), GetEntityRotation(ent, 2)
+    local ok = Core.Functions.TriggerCallback('vanta-houses:server:MoveFurniture', placing.objectId, { x = p.x, y = p.y, z = p.z }, { x = r.x, y = r.y, z = r.z })
+    placing.objectId = nil -- the server's broadcast redraws it
+    stopPlacing(true)
+    if not ok then Decor.Render(list) end -- refused: put it back
+    setCursor(true)
+end
 
 CreateThread(function()
-	while true do
-		Wait(7)
-		if DecoMode then
-			--DisableAllControlActions(0)
-			EnableControlAction(0, 32, true) -- W
-			EnableControlAction(0, 33, true) -- S
-			EnableControlAction(0, 245, true) -- T
-			EnableControlAction(0, 21, true) -- Left Shift
-			EnableControlAction(0, 19, true) -- Left Alt
-			EnableControlAction(0, 288, true) -- F1
-			EnableControlAction(0, 289, true) -- F2
-			EnableControlAction(0, 170, true) -- F3
-			EnableControlAction(0, 191, true) -- Enter
-			EnableControlAction(0, 174, true) -- Left Arrow
-			EnableControlAction(0, 175, true) -- Right Arrow
-			EnableControlAction(0, 27, true) -- Up Arrow
-			EnableControlAction(0, 173, true) -- Down Arrow
-			EnableControlAction(0, 10, true) -- Page Up
-			EnableControlAction(0, 11, true) -- Page Down
-			EnableControlAction(0, 194, true) -- Backspace
-			DisplayRadar(false)
-
-			if IsControlJustReleased(0, 166) then -- F5
-				if not cursorEnabled then
-					SetNuiFocus(true, true)
-					cursorEnabled = true
-				else
-					SetNuiFocus(false, false)
-					cursorEnabled = false
-				end
-			end
-
-
-
-			if SelectedObj and peanut then
-				FreezeEntityPosition(SelectedObj, true)
-				SetEntityDrawOutline(SelectedObj, true)
-				SetEntityDrawOutlineColor(255, 150, 150, 200)
-
-				if IsControlPressed(0, 21) then --left shft
-					CheckObjRotationInput()
-				else
-					CheckObjMovementInput()
-				end
-				if IsControlPressed(0, 19) then -- Left Alt
-					local hit, pos, _, _ = RayCastGamePlayCamera(50.0, SelectedObj)
-					if hit then
-						SetEntityCoords(SelectedObj, pos.x, pos.y, pos.z)
-						SelObjPos = pos
-					end
-				end
-
-				if IsControlJustReleased(0, 191) then -- Enter
-					SetNuiFocus(true, true)
-					cursorEnabled = true
-					if not isEdit then
-						SendNUIMessage({
-							type = 'buyOption',
-						})
-					else
-						SetNuiFocus(false, false)
-						cursorEnabled = false
-						SaveDecorations()
-						SelectedObj = nil
-						SelObjId = 0
-						peanut = false
-						isEdit = false
-						SetEntityDrawOutline(SelectedObj, false)
-					end
-				end
-			end
-		end
-	end
-end)
-
--- Out of area
-CreateThread(function()
-	while true do
-		Wait(7)
-		if DecoMode then
-			local Pos = GetEntityCoords(PlayerPedId())
-			local dist = #(vector3(Pos.x, Pos.y, Pos.z) - vector3(Config.Houses[ClosestHouse].coords.enter.x, Config.Houses[ClosestHouse].coords.enter.y, Config.Houses[ClosestHouse].coords.enter.z))
-			if dist > 50.0 then
-				DisableEditMode()
-				closeDecorateUI()
-				QBCore.Functions.Notify(Lang:t('error.out_range'), 'error')
-			end
-		end
-	end
+    while true do
+        if not decorating then
+            Wait(500)
+        else
+            Wait(0)
+            if not IsInside then close() end
+            if IsControlJustReleased(0, 166) then setCursor(not cursor) end -- F5
+            if placing and not cursor and DoesEntityExist(placing.entity) then
+                local ent = placing.entity
+                SetEntityDrawOutline(ent, true)
+                local step, turn = 0.02, 1.5
+                local rotating = IsControlPressed(0, 21) -- Shift
+                for _, c in ipairs({ 27, 173, 174, 175, 10, 11 }) do DisableControlAction(0, c, true) end
+                local function held(c) return IsDisabledControlPressed(0, c) end
+                if rotating then
+                    local r = GetEntityRotation(ent, 2)
+                    local rx, ry, rz = r.x, r.y, r.z
+                    if held(27) then rx = rx + turn end
+                    if held(173) then rx = rx - turn end
+                    if held(174) then rz = rz + turn end
+                    if held(175) then rz = rz - turn end
+                    if held(10) then ry = ry + turn end
+                    if held(11) then ry = ry - turn end
+                    SetEntityRotation(ent, rx, ry, rz, 2, true)
+                else
+                    local dx, dy, dz = 0.0, 0.0, 0.0
+                    if held(27) then dy = dy + step end
+                    if held(173) then dy = dy - step end
+                    if held(174) then dx = dx - step end
+                    if held(175) then dx = dx + step end
+                    if held(10) then dz = dz + step end
+                    if held(11) then dz = dz - step end
+                    if dx ~= 0.0 or dy ~= 0.0 or dz ~= 0.0 then
+                        local p = GetOffsetFromEntityInWorldCoords(ent, dx, dy, dz)
+                        SetEntityCoordsNoOffset(ent, p.x, p.y, p.z, false, false, false)
+                    end
+                end
+                if IsControlPressed(0, 19) then -- Alt: put it where you're looking
+                    local p = aim(ent)
+                    SetEntityCoordsNoOffset(ent, p.x, p.y, p.z, false, false, false)
+                end
+                if IsControlJustReleased(0, 191) then save() end            -- Enter
+                if IsControlJustReleased(0, 194) then stopPlacing(false) setCursor(true) end -- Backspace
+            end
+        end
+    end
 end)

@@ -1,18 +1,162 @@
 Config = Config or {}
 
-Config.MinZOffset = 30
-Config.RamsNeeded = 2
-Config.UnownedBlips = false
+-- Target (vanta-target) is used when it's installed; [E] prompts otherwise.
+Config.UseTarget = GetConvar('UseTarget', 'true') ~= 'false' and GetResourceState('vanta-target') ~= 'missing'
+Config.InteriorResource = 'vanta-interior' -- or 'qb-interior'
+Config.UnownedBlips = false                 -- show houses for sale on the map
 
-Config.Houses = {}
-Config.Targets = {}
-Config.StashWeights = { -- Please follow by tiers!
-	[1] = {
-		maxweight = 1000000,
-		slots = 50,
-	}
+-- ── Interiors ──────────────────────────────────────────────────────────────
+Config.MinZOffset = 30 -- the shell is spawned this far under the front door
+-- What counts as "inside the house" on the server: a cylinder around where the shell is spawned.
+-- The front door is MinZOffset above the shell, so `above` must stay well below it.
+Config.Inside = { radius = 35.0, below = 5.0, above = 22.0 }
+
+-- ── Distances the server checks (metres) ───────────────────────────────────
+Config.DoorDistance = 2.5      -- to the front door: enter, ring, lock, view and buy
+Config.PointDistance = 2.5     -- to the stash, wardrobe and logout points inside
+Config.KeyDistance = 10.0      -- the owner to the front door (or inside) to hand out keys
+Config.GiveKeyDistance = 3.0   -- the owner to the player getting the key
+Config.GarageDistance = 40.0   -- real estate: the new garage spot to the house's front door
+
+-- ── Buying ─────────────────────────────────────────────────────────────────
+Config.RealEstateJob = 'realestate'
+Config.Fees = { broker = 5, bank = 10, taxes = 6 } -- percent on top of the house price (qb's 21%)
+Config.Commission = { min = 18, max = 25 }        -- percent of the total paid into the real estate job account (vanta-banking)
+Config.Prices = { min = 1000, max = 50000000 }    -- what /createhouse accepts
+Config.MaxKeyHolders = 10                         -- per house, the owner included
+
+-- ── Spawning in a house (character select, last location) ─────────────────
+Config.SpawnWindow = 120 -- seconds after loading a character in which you may spawn straight into your house
+
+-- ── Doorbell ───────────────────────────────────────────────────────────────
+Config.RingCooldown = 5    -- seconds between rings
+Config.RingAnswerTime = 60 -- seconds in which someone inside can let a ringer in
+
+-- ── Police stormram ────────────────────────────────────────────────────────
+Config.Ram = {
+    item = 'police_stormram',
+    job = 'police',     -- job type or name that may use it (on duty)
+    time = 8000,        -- ms the ram takes (timed on the server)
+    chance = 0.75,      -- rolled on the server
+    minPolice = 1,      -- police on duty needed
+    cooldown = 10,      -- seconds between attempts
 }
 
+-- ── Stash size by tier ─────────────────────────────────────────────────────
+Config.StashDefault = { maxweight = 1000000, slots = 50 }
+Config.StashWeights = { -- per tier, falls back to StashDefault
+    [1] = { maxweight = 1000000, slots = 50 },
+}
+
+-- ── Decorating ─────────────────────────────────────────────────────────────
+Config.MaxDecorations = 150 -- objects per house
+
+-- ── Tiers: which vanta-interior shell each house tier uses ─────────────────
+-- Tiers 1-16 are the free shells that come with vanta-interior; the rest need K4MB1's shell packs.
+Config.Tiers = {
+    [1] = { shell = 'CreateApartmentShell' },
+    [2] = { shell = 'CreateTier1House' },
+    [3] = { shell = 'CreateTrevorsShell' },
+    [4] = { shell = 'CreateCaravanShell' },
+    [5] = { shell = 'CreateLesterShell' },
+    [6] = { shell = 'CreateRanchShell' },
+    [7] = { shell = 'CreateContainer' },
+    [8] = { shell = 'CreateFurniMid' },
+    [9] = { shell = 'CreateFurniMotelModern' },
+    [10] = { shell = 'CreateFranklinAunt' },
+    [11] = { shell = 'CreateGarageMed' },
+    [12] = { shell = 'CreateMichael' },
+    [13] = { shell = 'CreateOffice1' },
+    [14] = { shell = 'CreateStore1' },
+    [15] = { shell = 'CreateWarehouse1' },
+    [16] = { shell = 'CreateFurniMotelStandard' },
+    [17] = { shell = 'CreateMedium2' },
+    [18] = { shell = 'CreateMedium3' },
+    [19] = { shell = 'CreateBanham' },
+    [20] = { shell = 'CreateWestons' },
+    [21] = { shell = 'CreateWestons2' },
+    [22] = { shell = 'CreateClassicHouse' },
+    [23] = { shell = 'CreateClassicHouse2' },
+    [24] = { shell = 'CreateClassicHouse3' },
+    [25] = { shell = 'CreateHighend1' },
+    [26] = { shell = 'CreateHighend2' },
+    [27] = { shell = 'CreateHighend3' },
+    [28] = { shell = 'CreateHighend' },
+    [29] = { shell = 'CreateHighendV2' },
+    [30] = { shell = 'CreateStashHouse' },
+    [31] = { shell = 'CreateStashHouse2' },
+    [32] = { shell = 'CreateGarageLow' },
+    [33] = { shell = 'CreateGarageHigh' },
+    [34] = { shell = 'CreateOffice2' },
+    [35] = { shell = 'CreateOfficeBig' },
+    [36] = { shell = 'CreateBarber' },
+    [37] = { shell = 'CreateGunstore' },
+    [38] = { shell = 'CreateStore2' },
+    [39] = { shell = 'CreateStore3' },
+    [40] = { shell = 'CreateWarehouse2' },
+    [41] = { shell = 'CreateWarehouse3' },
+    [42] = { shell = 'CreateK4Coke' },
+    [43] = { shell = 'CreateK4Meth' },
+    [44] = { shell = 'CreateK4Weed' },
+    [45] = { shell = 'CreateContainer2' },
+    [46] = { shell = 'CreateFurniStash1' },
+    [47] = { shell = 'CreateFurniStash3' },
+    [48] = { shell = 'CreateFurniLow' },
+    [49] = { shell = 'CreateFurniMotel' },
+    [50] = { shell = 'CreateFurniMotelClassic' },
+    [51] = { shell = 'CreateFurniMotelHigh' },
+    [52] = { shell = 'CreateFurniMotelModern2' },
+    [53] = { shell = 'CreateFurniMotelModern3' },
+    [54] = { shell = 'CreateCoke' },
+    [55] = { shell = 'CreateCoke2' },
+    [56] = { shell = 'CreateMeth' },
+    [57] = { shell = 'CreateWeed' },
+    [58] = { shell = 'CreateWeed2' },
+    [59] = { shell = 'CreateMansion' },
+    [60] = { shell = 'CreateMansion2' },
+    [61] = { shell = 'CreateMansion3' },
+    [62] = { shell = 'CreateHotel1' },
+    [63] = { shell = 'CreateHotel2' },
+    [64] = { shell = 'CreateHotel3' },
+    [65] = { shell = 'CreateMotel1' },
+    [66] = { shell = 'CreateMotel2' },
+    [67] = { shell = 'CreateMotel3' },
+    [68] = { shell = 'CreateV2Default1' },
+    [69] = { shell = 'CreateV2Default2' },
+    [70] = { shell = 'CreateV2Default3' },
+    [71] = { shell = 'CreateV2Default4' },
+    [72] = { shell = 'CreateV2Default5' },
+    [73] = { shell = 'CreateV2Default6' },
+    [74] = { shell = 'CreateV2Deluxe1' },
+    [75] = { shell = 'CreateV2Deluxe2' },
+    [76] = { shell = 'CreateV2Deluxe3' },
+    [77] = { shell = 'CreateV2HighEnd1' },
+    [78] = { shell = 'CreateV2HighEnd2' },
+    [79] = { shell = 'CreateV2HighEnd3' },
+    [80] = { shell = 'CreateV2Medium1' },
+    [81] = { shell = 'CreateV2Medium2' },
+    [82] = { shell = 'CreateV2Medium3' },
+    [83] = { shell = 'CreateV2Modern1' },
+    [84] = { shell = 'CreateV2Modern2' },
+    [85] = { shell = 'CreateV2Modern3' },
+    [86] = { shell = 'VineWoodHouse1' },
+    [87] = { shell = 'VineWoodHouse2' },
+    [88] = { shell = 'VineWoodHouse3' },
+    [89] = { shell = 'CreateK4GunWarehouse' },
+    [90] = { shell = 'CreateK4LuxuryHouse1' },
+    [91] = { shell = 'CreateK4LuxuryHouse2' },
+    [92] = { shell = 'CreateK4LuxuryHouse3' },
+    [93] = { shell = 'CreateK4LuxuryHouse4' },
+    [94] = { shell = 'CreateK4ManorHouse' },
+    [95] = { shell = 'CreateK4Garage1' },
+    [96] = { shell = 'CreateK4Garage2' },
+    [97] = { shell = 'CreateK4Garage3' },
+    [98] = { shell = 'CreateK4Garage4' },
+    [99] = { shell = 'CreateK4Safehouse' },
+    [100] = { shell = 'CreateK4Warehouse' },
+}
+
+-- ── Furniture: the only objects that can be placed, and their prices (the server reads these) ──
 Config.Furniture = {
 	sofas = {
 		label = 'Sofas',

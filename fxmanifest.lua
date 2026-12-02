@@ -1,43 +1,46 @@
 fx_version 'cerulean'
 game 'gta5'
 lua54 'yes'
-author 'Kakarot'
-description 'Housing system for players using shells and furniture items to decorate their homes'
-version '1.5.0'
+name 'vanta-houses'
+author 'Vanta Core (based on qb-houses by Kakarot)'
+description 'Player housing for Vanta Core: buying, keys, doorbell, stash, wardrobe, furniture and police rams, all checked by the server'
+version '2.0.0'
+repository 'https://github.com/Vanta-Core-FiveM/vanta-houses'
 
-ui_page 'html/index.html'
+-- Resources that use qb-houses's events, callbacks and exports (hasKey) keep working.
+provide 'qb-houses'
 
 shared_scripts {
-    'config.lua',
-    '@qb-core/shared/locale.lua',
+    '@vanta-core/shared/locale.lua',
     'locales/en.lua',
-    'locales/*.lua'
-}
-
-client_scripts {
-    'client/main.lua',
-    'client/decorate.lua',
-    '@PolyZone/client.lua',
-    '@PolyZone/BoxZone.lua',
-    '@PolyZone/CircleZone.lua',
+    'locales/*.lua',
+    'config.lua',
 }
 
 server_scripts {
     '@oxmysql/lib/MySQL.lua',
-    'server.lua'
+    'server/main.lua',
 }
+
+client_scripts {
+    'lib/client.lua',
+    'lib/zones.lua',
+    'client/decorate.lua',
+    'client/main.lua',
+}
+
+ui_page 'html/index.html'
 
 files {
     'html/index.html',
-    'html/reset.css',
-    'html/style.css',
-    'html/script.js',
-    'html/img/dynasty8-logo.png'
+    'html/vanta.css',
+    'html/houses.css',
+    'html/icons.js',
+    'html/app.js',
 }
 
 dependencies {
-    'qb-core',
-    'qb-interior',
-    'qb-clothing',
-    'qb-weathersync'
+    'vanta-core',
+    'oxmysql',
+    'vanta-interior',
 }

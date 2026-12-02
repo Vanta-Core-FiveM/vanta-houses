@@ -1,0 +1,50 @@
+/* vanta-houses: menus, the purchase contract, the door camera and the decorating panel. Components come from vanta.css. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+.is-hidden { display: none !important; }
+
+/* ── list menu: right side ── */
+.hs-menu { position: fixed; right: 4vw; top: 50%; transform: translateY(-50%); }
+.hs-card { width: 320px; padding: 14px; background: rgba(8, 9, 12, 0.9); }
+.hs-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.hs-head h3 { margin: 0; font: 700 15px/1.2 var(--v-font); }
+.hs-x { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.06); color: var(--v-text-2); cursor: pointer; flex: none; }
+.hs-x:hover { color: var(--v-text); background: rgba(255, 255, 255, 0.12); }
+.hs-x svg { width: 14px; height: 14px; }
+.hs-list { display: grid; gap: 6px; max-height: 60vh; overflow: auto; }
+.hs-item {
+    display: grid; gap: 3px; padding: 11px 12px; text-align: left; border: 0; border-radius: 10px; cursor: pointer;
+    font: 600 14px/1.2 var(--v-font); color: var(--v-text); background: rgba(255, 255, 255, 0.05);
+    box-shadow: 0 0 0 1px var(--v-border);
+}
+.hs-item:hover { background: var(--v-accent-soft); box-shadow: 0 0 0 1px var(--v-accent-line); }
+.hs-item small { font-weight: 500; font-size: 12px; color: var(--v-text-3); }
+.hs-empty { margin: 8px 0; color: var(--v-text-3); font: 500 13px var(--v-font); }
+
+/* ── contract: centre ── */
+.hs-contract { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.35); }
+.hs-contract .v-panel { width: 420px; padding: 22px; background: rgba(8, 9, 12, 0.94); }
+.hs-contract h2 { margin: 4px 0 2px; font: 700 20px/1.2 var(--v-font); }
+.hs-rows { display: grid; gap: 8px; margin: 16px 0; }
+.hs-row { display: flex; justify-content: space-between; font: 500 14px/1.3 var(--v-font); color: var(--v-text-2); }
+.hs-row strong { color: var(--v-text); font-variant-numeric: tabular-nums; }
+.hs-row.is-total { padding-top: 10px; border-top: 1px solid var(--v-border); font-weight: 700; color: var(--v-text); }
+.hs-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* ── door camera ── */
+.hs-cam { position: fixed; left: 3vw; top: 4vh; font: 700 15px/1.4 var(--v-mono); color: #fff; text-shadow: 0 1px 3px #000; }
+.hs-cam small { display: block; color: #f87171; }
+
+/* ── decorating: left side ── */
+.hs-decor { position: fixed; left: 2vw; top: 50%; transform: translateY(-50%); }
+.hs-decor .v-panel { width: 340px; padding: 14px; background: rgba(8, 9, 12, 0.9); }
+.hs-tabs { margin-bottom: 10px; }
+.hs-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.hs-cats button { padding: 6px 9px; border: 0; border-radius: 8px; cursor: pointer; font: 600 12px var(--v-font); color: var(--v-text-2); background: rgba(255, 255, 255, 0.05); }
+.hs-cats button[aria-pressed="true"] { color: var(--v-text); background: var(--v-accent-soft); box-shadow: 0 0 0 1px var(--v-accent-line); }
+.hs-price { color: var(--v-success); }
+.hs-placed { display: flex; align-items: center; gap: 6px; }
+.hs-placed .hs-item { flex: 1; }
+.hs-hint { margin: 10px 0 0; font: 500 12px/1.4 var(--v-font); color: var(--v-text-3); }
+.hs-confirm { position: fixed; left: 50%; bottom: 12vh; transform: translateX(-50%); }
+.hs-confirm .v-panel { padding: 16px; width: 320px; text-align: center; background: rgba(8, 9, 12, 0.94); }
+.hs-confirm p { margin: 0 0 12px; font: 600 14px/1.4 var(--v-font); }
